@@ -120,7 +120,7 @@ jobs:
         uses: azure/setup-helm@v4
 
       - name: Lint Helm chart
-        run: helm lint helm/opsflow
+        run: helm lint helm/opsflow --set server.env.jwtSecret=ci --set postgres.password=ci
 
       - name: Render Helm templates
-        run: helm template opsflow helm/opsflow
+        run: helm template opsflow helm/opsflow --set server.env.jwtSecret=ci --set postgres.password=ci
