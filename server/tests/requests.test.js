@@ -1,131 +1,203 @@
+jest.mock("../config/db", () => ({ query: jest.fn() }));
+
 const request = require("supertest");
-const express = require("express");
-const cors = require("cors");
-
-// Mock the database pool before importing routes
-jest.mock("../config/db", () => ({
-  query: jest.fn(),
-}));
-
 const pool = require("../config/db");
-const requestRoutes = require("../routes/requestRoutes");
+const { tokenFor, userRow, mockDb, signedInAs, callsMatching } = require("./helpers");
+const app = require("../app");
 
-// Build a minimal Express app for testing
-const app = express();
-app.use(cors());
-app.use(express.json());
-app.get("/", (req, res) => res.send("OpsFlow API is running"));
-app.use("/api/requests", requestRoutes);
+const operator = userRow({ id: 1 });
+const admin = userRow({ id: 2, email: "admin@example.com", role: "admin" });
+const auth = (id) => ({ Authorization: `Bearer ${tokenFor(id)}` });
+
+const ROWS = [
+  { id: 1, title: "Fix login bug", priority: "High", status: "Open", user_id: 1 },
+  { id: 2, title: "Update dashboard", priority: "Medium", status: "In Progress", user_id: 3 },
+];
 
 beforeEach(() => {
   jest.clearAllMocks();
 });
 
-// ── Health check ──────────────────────────────────────────────
-describe("GET /", () => {
-  it("returns 200 and health message", async () => {
-    const res = await request(app).get("/");
-    expect(res.statusCode).toBe(200);
-    expect(res.text).toBe("OpsFlow API is running");
+describe("authentication", () => {
+  it("rejects every request route without a token", async () => {
+    mockDb(pool);
+    expect((await request(app).get("/api/requests")).statusCode).toBe(401);
+    expect((await request(app).post("/api/requests").send({})).statusCode).toBe(401);
+    expect((await request(app).patch("/api/requests/1/status").send({})).statusCode).toBe(401);
+    expect((await request(app).delete("/api/requests/1")).statusCode).toBe(401);
   });
 });
 
-// ── GET /api/requests ─────────────────────────────────────────
 describe("GET /api/requests", () => {
-  it("returns all requests as JSON", async () => {
-    const mockRows = [
-      { id: 1, title: "Fix login bug", priority: "High", status: "Open" },
-      { id: 2, title: "Update dashboard", priority: "Medium", status: "In Progress" },
-    ];
-    pool.query.mockResolvedValueOnce({ rows: mockRows });
+  it("limits an operator to their own requests", async () => {
+    mockDb(pool, [signedInAs(operator), [/FROM requests r/, { rows: [ROWS[0]] }]]);
 
-    const res = await request(app).get("/api/requests");
+    const res = await request(app).get("/api/requests").set(auth(1));
+
     expect(res.statusCode).toBe(200);
-    expect(res.body).toEqual(mockRows);
-    expect(pool.query).toHaveBeenCalledTimes(1);
+    expect(res.body).toEqual([ROWS[0]]);
+    const [sql, params] = callsMatching(pool, /FROM requests r/)[0];
+    expect(sql).toMatch(/WHERE r\.user_id = \$1/);
+    expect(params).toEqual([1]);
   });
 
-  it("returns 500 on database error", async () => {
-    pool.query.mockRejectedValueOnce(new Error("DB connection failed"));
+  it("lets an admin see every request", async () => {
+    mockDb(pool, [signedInAs(admin), [/FROM requests r/, { rows: ROWS }]]);
 
-    const res = await request(app).get("/api/requests");
+    const res = await request(app).get("/api/requests").set(auth(2));
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual(ROWS);
+    const [sql] = callsMatching(pool, /FROM requests r/)[0];
+    expect(sql).not.toMatch(/WHERE/);
+  });
+
+  it("returns 500 with a generic message on a database error", async () => {
+    const spy = jest.spyOn(console, "error").mockImplementation(() => {});
+    mockDb(pool, [
+      signedInAs(operator),
+      [
+        /FROM requests r/,
+        () => {
+          throw new Error("connection refused");
+        },
+      ],
+    ]);
+
+    const res = await request(app).get("/api/requests").set(auth(1));
+
     expect(res.statusCode).toBe(500);
-    expect(res.body.message).toBe("Error fetching requests");
+    expect(res.body.message).toBe("Something went wrong");
+    spy.mockRestore();
   });
 });
 
-// ── POST /api/requests ────────────────────────────────────────
 describe("POST /api/requests", () => {
-  it("creates a new request and returns 201", async () => {
-    const newRequest = {
-      title: "New Feature",
-      description: "Add export functionality",
-      priority: "Medium",
-      status: "Open",
-      assigned_to: "Alice",
-    };
-    const mockCreated = { id: 3, ...newRequest };
-    pool.query.mockResolvedValueOnce({ rows: [mockCreated] });
+  const valid = {
+    title: "  New laptop  ",
+    description: "Needs a refresh",
+    priority: "High",
+    category: "IT",
+    assigned_to: "Help Desk",
+    due_date: "2026-12-15",
+  };
 
-    const res = await request(app).post("/api/requests").send(newRequest);
+  it("creates a request owned by the signed-in user", async () => {
+    mockDb(pool, [signedInAs(operator), [/INSERT INTO requests/, { rows: [{ id: 9 }] }]]);
+
+    const res = await request(app).post("/api/requests").set(auth(1)).send(valid);
+
     expect(res.statusCode).toBe(201);
-    expect(res.body).toEqual(mockCreated);
-    expect(pool.query).toHaveBeenCalledTimes(1);
+    const [, params] = callsMatching(pool, /INSERT INTO requests/)[0];
+    expect(params).toEqual([1, "New laptop", "Needs a refresh", "High", "IT", "Help Desk", "2026-12-15"]);
   });
 
-  it("returns 500 on database error", async () => {
-    pool.query.mockRejectedValueOnce(new Error("Insert failed"));
+  it("ignores a user_id supplied in the body", async () => {
+    mockDb(pool, [signedInAs(operator), [/INSERT INTO requests/, { rows: [{ id: 9 }] }]]);
+
+    await request(app)
+      .post("/api/requests")
+      .set(auth(1))
+      .send({ ...valid, user_id: 999 });
+
+    const [, params] = callsMatching(pool, /INSERT INTO requests/)[0];
+    expect(params[0]).toBe(1);
+  });
+
+  it.each([
+    ["a missing title", { title: "" }],
+    ["an over-long title", { title: "x".repeat(201) }],
+    ["an invalid priority", { priority: "Critical" }],
+    ["an invalid category", { category: "Banking" }],
+    ["a badly formatted due date", { due_date: "12/15/2026" }],
+  ])("rejects %s", async (_label, override) => {
+    mockDb(pool, [signedInAs(operator)]);
 
     const res = await request(app)
       .post("/api/requests")
-      .send({ title: "Test", description: "Test", priority: "Low", status: "Open", assigned_to: "Bob" });
+      .set(auth(1))
+      .send({ ...valid, ...override });
 
-    expect(res.statusCode).toBe(500);
-    expect(res.body.message).toBe("Error creating request");
+    expect(res.statusCode).toBe(400);
+    expect(callsMatching(pool, /INSERT INTO requests/)).toHaveLength(0);
   });
 });
 
-// ── PATCH /api/requests/:id/status ───────────────────────────
 describe("PATCH /api/requests/:id/status", () => {
-  it("updates request status and returns updated row", async () => {
-    const mockUpdated = { id: 1, status: "Resolved" };
-    pool.query.mockResolvedValueOnce({ rows: [mockUpdated] });
+  it("updates a request the operator owns", async () => {
+    mockDb(pool, [
+      signedInAs(operator),
+      [/UPDATE requests/, { rows: [{ id: 1, status: "Resolved" }] }],
+    ]);
 
     const res = await request(app)
       .patch("/api/requests/1/status")
+      .set(auth(1))
       .send({ status: "Resolved" });
 
     expect(res.statusCode).toBe(200);
-    expect(res.body.status).toBe("Resolved");
+    const [, params] = callsMatching(pool, /UPDATE requests/)[0];
+    expect(params).toEqual(["Resolved", 1, false, 1]);
   });
 
-  it("returns 500 on database error", async () => {
-    pool.query.mockRejectedValueOnce(new Error("Update failed"));
+  it("lets an admin update any request", async () => {
+    mockDb(pool, [signedInAs(admin), [/UPDATE requests/, { rows: [{ id: 5, status: "Waiting" }] }]]);
 
     const res = await request(app)
-      .patch("/api/requests/1/status")
+      .patch("/api/requests/5/status")
+      .set(auth(2))
+      .send({ status: "Waiting" });
+
+    expect(res.statusCode).toBe(200);
+    const [, params] = callsMatching(pool, /UPDATE requests/)[0];
+    expect(params[2]).toBe(true);
+  });
+
+  it("returns 404 for a request that is missing or belongs to someone else", async () => {
+    mockDb(pool, [signedInAs(operator), [/UPDATE requests/, { rows: [] }]]);
+
+    const res = await request(app)
+      .patch("/api/requests/2/status")
+      .set(auth(1))
       .send({ status: "Resolved" });
 
-    expect(res.statusCode).toBe(500);
-    expect(res.body.message).toBe("Error updating request status");
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("rejects an invalid status and a non-numeric id", async () => {
+    mockDb(pool, [signedInAs(operator)]);
+
+    const badStatus = await request(app)
+      .patch("/api/requests/1/status")
+      .set(auth(1))
+      .send({ status: "Done" });
+    expect(badStatus.statusCode).toBe(400);
+
+    const badId = await request(app)
+      .patch("/api/requests/abc/status")
+      .set(auth(1))
+      .send({ status: "Open" });
+    expect(badId.statusCode).toBe(400);
   });
 });
 
-// ── DELETE /api/requests/:id ──────────────────────────────────
 describe("DELETE /api/requests/:id", () => {
-  it("deletes a request and returns success message", async () => {
-    pool.query.mockResolvedValueOnce({ rows: [] });
+  it("deletes a request the operator owns", async () => {
+    mockDb(pool, [signedInAs(operator), [/DELETE FROM requests/, { rows: [{ id: 1 }] }]]);
 
-    const res = await request(app).delete("/api/requests/1");
+    const res = await request(app).delete("/api/requests/1").set(auth(1));
+
     expect(res.statusCode).toBe(200);
     expect(res.body.message).toBe("Request deleted successfully");
+    const [, params] = callsMatching(pool, /DELETE FROM requests/)[0];
+    expect(params).toEqual([1, false, 1]);
   });
 
-  it("returns 500 on database error", async () => {
-    pool.query.mockRejectedValueOnce(new Error("Delete failed"));
+  it("returns 404 when the request is missing or not theirs", async () => {
+    mockDb(pool, [signedInAs(operator), [/DELETE FROM requests/, { rows: [] }]]);
 
-    const res = await request(app).delete("/api/requests/1");
-    expect(res.statusCode).toBe(500);
-    expect(res.body.message).toBe("Error deleting request");
+    const res = await request(app).delete("/api/requests/2").set(auth(1));
+
+    expect(res.statusCode).toBe(404);
   });
 });

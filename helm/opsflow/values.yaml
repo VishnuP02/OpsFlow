@@ -5,13 +5,14 @@ replicaCount: 1
 
 server:
   image:
-    repository: opsflow-server
+    repository: opsflow
     tag: latest
     pullPolicy: IfNotPresent
   port: 5001
   grpcPort: 50051
   env:
-    jwtSecret: "changeme_in_production"
+    # Set at install time: --set server.env.jwtSecret=$(openssl rand -hex 32)
+    jwtSecret: ""
   resources:
     requests:
       cpu: "100m"
@@ -27,7 +28,8 @@ postgres:
   port: 5432
   database: opsflow
   user: opsflow
-  password: "changeme_in_production"
+  # Set at install time: --set postgres.password=...
+  password: ""
   storage: 1Gi
   resources:
     requests:

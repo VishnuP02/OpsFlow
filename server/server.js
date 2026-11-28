@@ -1,24 +1,29 @@
-const express = require("express");
-const cors = require("cors");
 require("dotenv").config();
 
-const requestRoutes = require("./routes/requestRoutes");
+const app = require("./app");
+const { migrate } = require("./db/migrate");
 const { startGrpcServer } = require("./grpc/metricsServer");
-
-const app = express();
-
-app.use(cors());
-app.use(express.json());
-
-app.get("/", (req, res) => {
-  res.send("OpsFlow API is running");
-});
-
-app.use("/api/requests", requestRoutes);
 
 const PORT = process.env.PORT || 5001;
 
-app.listen(PORT, () => {
-  console.log(`OpsFlow server running on port ${PORT} - server.js:22`);
-  startGrpcServer();
+async function main() {
+  if (!process.env.JWT_SECRET) {
+    console.error("JWT_SECRET must be set. Refusing to start without it.");
+    process.exit(1);
+  }
+
+  if (process.env.SKIP_MIGRATIONS !== "true") {
+    await migrate();
+    console.log("Database schema is up to date");
+  }
+
+  app.listen(PORT, () => {
+    console.log(`OpsFlow server running on port ${PORT}`);
+    startGrpcServer();
+  });
+}
+
+main().catch((error) => {
+  console.error("Failed to start OpsFlow:", error);
+  process.exit(1);
 });

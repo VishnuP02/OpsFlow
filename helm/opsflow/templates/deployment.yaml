@@ -29,14 +29,20 @@ spec:
             - name: GRPC_PORT
               value: "{{ .Values.server.grpcPort }}"
             - name: DATABASE_URL
-              value: "postgresql://{{ .Values.postgres.user }}:{{ .Values.postgres.password }}@{{ .Release.Name }}-postgres:{{ .Values.postgres.port }}/{{ .Values.postgres.database }}"
+              value: "postgresql://{{ .Values.postgres.user }}:{{ required "Set postgres.password" .Values.postgres.password }}@{{ .Release.Name }}-postgres:{{ .Values.postgres.port }}/{{ .Values.postgres.database }}"
             - name: JWT_SECRET
-              value: "{{ .Values.server.env.jwtSecret }}"
+              value: {{ required "Set server.env.jwtSecret" .Values.server.env.jwtSecret | quote }}
           resources:
             {{- toYaml .Values.server.resources | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: {{ .Values.server.port }}
+            initialDelaySeconds: 10
+            periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /
+              path: /healthz
               port: {{ .Values.server.port }}
             initialDelaySeconds: 15
             periodSeconds: 20

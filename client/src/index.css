@@ -414,7 +414,8 @@ td span {
   color: #991b1b;
 }
 
-.banking {
+.banking,
+.finance {
   background: #e0f2fe;
   color: #0369a1;
 }
@@ -525,4 +526,191 @@ td span {
   .auth-buttons {
     flex-direction: column;
   }
+}
+/* AUTH EXTRAS */
+form.auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-notice {
+  background: #dbeafe;
+  color: #1e40af;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  text-align: left;
+}
+
+.auth-hint {
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: left;
+  margin-top: -6px;
+}
+
+.auth-error {
+  margin-top: 0;
+  text-align: left;
+}
+
+.auth-card button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.auth-card .secondary-btn {
+  background: transparent;
+  color: #2563eb;
+  border: 1px solid #2563eb;
+}
+
+.auth-card .secondary-btn:hover {
+  background: rgba(37, 99, 235, 0.08);
+}
+
+/* TABS */
+.tabs {
+  display: flex;
+  gap: 8px;
+  padding: 24px 24px 0;
+}
+
+.tab {
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  color: var(--text-main);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+/* ADMIN */
+.admin-grid {
+  display: grid;
+  gap: 22px;
+  padding: 24px 24px 32px;
+}
+
+.admin-grid .request-panel {
+  background: var(--card-bg);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  color: var(--text-main);
+}
+
+.action-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.small-btn,
+.role-select {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  color: var(--text-main);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.small-btn:disabled,
+.role-select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.small-btn.danger {
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+
+td .status-pill {
+  display: inline-block;
+  margin-top: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.status-pill.active {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.status-pill.disabled {
+  background: #e5e7eb;
+  color: #374151;
+}
+
+.status-pill.locked {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+td .audit-action {
+  display: inline-block;
+  margin-top: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--text-main);
+}
+
+/* SESSION TIMEOUT MODAL */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 50;
+}
+
+.modal-card {
+  width: min(440px, 100%);
+  border-radius: 16px;
+  background: var(--card-bg);
+  color: var(--text-main);
+  padding: 24px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
+}
+
+.modal-card h3 {
+  margin: 0 0 8px;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.modal-actions button {
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-main);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.modal-actions .primary-btn {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
 }

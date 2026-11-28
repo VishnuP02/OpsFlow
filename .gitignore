@@ -148,3 +148,5 @@ server/.env
 client/node_modules/
 server/node_modules/
 Screenshots/.DS_Store
+analytics/target/
+server/public/
